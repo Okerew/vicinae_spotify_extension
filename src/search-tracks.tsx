@@ -8,7 +8,7 @@ import {
     showToast,
     Toast,
 } from "@vicinae/api";
-import { execFile } from "node:child_process";
+import { ChildProcess, execFile } from "node:child_process";
 import { useEffect, useState } from "react";
 import { promisify } from "node:util";
 
@@ -64,27 +64,75 @@ function cliPath(): string {
     return prefs.spotifyPlayerPath?.trim() || "spotify_player";
 }
 
-async function searchTracks(query: string): Promise<SearchResult> {
-    const { stdout } = await execFileAsync(
-        cliPath(),
-        ["search", query],
-        { env: cliEnv(), maxBuffer: 10 * 1024 * 1024 },
-    );
-    const parsed = JSON.parse(stdout) as Partial<SearchResult>;
-    return {
-        tracks: parsed.tracks ?? [],
-        albums: parsed.albums ?? [],
-        playlists: parsed.playlists ?? [],
-    };
+let activeSearch: ChildProcess | null = null;
+let playing = false;
+
+function killActiveSearch(): void {
+    activeSearch?.kill();
+    activeSearch = null;
+}
+
+function killAllSearches(): Promise<void> {
+    killActiveSearch();
+    return new Promise((resolve) => {
+        execFile(
+            "/usr/bin/pkill",
+            ["-f", "spotify_player search"],
+            { env: cliEnv() },
+            () => {
+                resolve();
+            },
+        );
+    });
+}
+
+function searchTracks(query: string): Promise<SearchResult> {
+    killActiveSearch();
+    return new Promise((resolve, reject) => {
+        if (playing) {
+            reject(new Error("playback in progress"));
+            return;
+        }
+        const child = execFile(
+            cliPath(),
+            ["search", query],
+            { env: cliEnv(), maxBuffer: 10 * 1024 * 1024 },
+            (err, stdout) => {
+                if (activeSearch === child) {
+                    activeSearch = null;
+                }
+                if (err) {
+                    reject(err);
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(
+                        stdout,
+                    ) as Partial<SearchResult>;
+                    resolve({
+                        tracks: parsed.tracks ?? [],
+                        albums: parsed.albums ?? [],
+                        playlists: parsed.playlists ?? [],
+                    });
+                } catch (e) {
+                    reject(e);
+                }
+            },
+        );
+        activeSearch = child;
+    });
 }
 
 async function playTrack(track: Track): Promise<void> {
+    playing = true;
+    await killAllSearches();
     try {
         await execFileAsync(
             cliPath(),
             ["playback", "start", "track", "--id", track.id],
             { env: cliEnv() },
         );
+        await killAllSearches();
         await showToast({
             style: Toast.Style.Success,
             title: "Playing track",
@@ -92,6 +140,7 @@ async function playTrack(track: Track): Promise<void> {
         });
         await closeMainWindow();
     } catch (e) {
+        playing = false;
         await showToast({
             style: Toast.Style.Failure,
             title: "Failed to start playback",
@@ -104,12 +153,15 @@ async function playContext(
     item: Album | Playlist,
     kind: "album" | "playlist",
 ): Promise<void> {
+    playing = true;
+    await killAllSearches();
     try {
         await execFileAsync(
             cliPath(),
             ["playback", "start", "context", "--id", item.id, kind],
             { env: cliEnv() },
         );
+        await killAllSearches();
         await showToast({
             style: Toast.Style.Success,
             title: `Playing ${kind}`,
@@ -117,6 +169,7 @@ async function playContext(
         });
         await closeMainWindow();
     } catch (e) {
+        playing = false;
         await showToast({
             style: Toast.Style.Failure,
             title: "Failed to start playback",
@@ -148,6 +201,9 @@ export default function SearchTracks() {
         setIsLoading(true);
 
         const timer = setTimeout(async () => {
+            if (playing) {
+                return;
+            }
             try {
                 const found = await searchTracks(trimmed);
                 if (!cancelled) {
@@ -172,6 +228,7 @@ export default function SearchTracks() {
         return () => {
             cancelled = true;
             clearTimeout(timer);
+            killActiveSearch();
         };
     }, [query]);
 
