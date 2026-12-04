@@ -1,0 +1,45 @@
+{
+    "$schema": "https://raw.githubusercontent.com/vicinaehq/vicinae/refs/heads/main/extra/schemas/extension.json",
+    "name": "vicinae_spotify_extension",
+    "title": "vicinae_spotify_extension",
+    "description": "Search Spotify tracks, albums and playlists and play them via the spotify_player CLI",
+    "categories": [
+        "Media"
+    ],
+    "license": "MIT",
+    "author": "Okerew",
+    "icon": "extension_icon.png",
+    "commands": [
+        {
+            "name": "search-tracks",
+            "title": "Search Spotify",
+            "subtitle": "Spotify Player",
+            "description": "Search Spotify tracks, albums and playlists and start playback of the selected one",
+            "mode": "view"
+        }
+    ],
+    "preferences": [
+        {
+            "name": "spotifyPlayerPath",
+            "title": "spotify_player Binary",
+            "description": "Path to the spotify_player CLI binary, or just its name if it is on PATH",
+            "type": "textfield",
+            "required": false,
+            "default": "spotify_player"
+        }
+    ],
+    "scripts": {
+        "build": "vici build",
+        "dev": "vici develop",
+        "lint": "vici lint",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@vicinae/api": "^0.31.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.10.0",
+        "@types/react": "^19.0.0",
+        "typescript": "^5.9.3"
+    }
+}
