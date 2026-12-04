@@ -7,4 +7,4 @@ https://github.com/aome510/spotify-player, on MacOS for example do `brew install
 npm, on MacOS for example do `brew install node`
 
 Installation:
-Just run `npm run dev` and when the build is ready you can just close it.
+Firstly run `npm i` then just run `npm run dev` and when the build is ready you can just close it.
